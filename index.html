@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gacha etrama special price</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    @keyframes floatSakura {
+      0% { transform: translateY(-10vh) translateX(0px) rotate(0deg); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.85; }
+      100% { transform: translateY(110vh) translateX(35px) rotate(360deg); opacity: 0; }
+    }
+    @keyframes shimmerSweep {
+      0% { transform: translateX(-140%) skewX(-22deg); }
+      100% { transform: translateX(240%) skewX(-22deg); }
+    }
+    @keyframes speedLineMove {
+      0% { background-position: 0% 0%; }
+      100% { background-position: 100% 100%; }
+    }
+    @keyframes flashBurst {
+      0% { opacity: 0.95; transform: scale(0.92); }
+      100% { opacity: 0; transform: scale(1.12); }
+    }
+    .sakura-petal {
+      position: fixed;
+      top: -12vh;
+      pointer-events: none;
+      z-index: 1;
+      animation: floatSakura linear infinite;
+    }
+    .foil-shine {
+      position: relative;
+      overflow: hidden;
+    }
+    .foil-shine::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+      animation: shimmerSweep 3.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .speed-lines-bg {
+      background-image: repeating-linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.22) 0px,
+        rgba(255, 255, 255, 0.22) 2px,
+        transparent 2px,
+        transparent 16px
+      );
+      animation: speedLineMove 0.45s linear infinite;
+    }
+    .flash-anim {
+      animation: flashBurst 0.65s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-pink-300 selection:text-pink-950">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // =========================================================================
+    // KONFIGURASI DATABASE PUBLIK LINTAS HP / PERANGKAT
+    // Isi FIREBASE_DB_CONFIG dengan config proyek Firebase Realtime Database
+    // milik Anda agar setiap HP orang berbeda otomatis membaca dan mengirim
+    // riwayat spin serta pengaturan yang sama secara real-time.
+    // =========================================================================
+    const FIREBASE_DB_CONFIG = // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyCmI2YF-dZqN12G5-OPoUoVjiFUi40cajQ",
+  authDomain: "etrama-gacha.firebaseapp.com",
+  databaseURL: "https://etrama-gacha-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "etrama-gacha",
+  storageBucket: "etrama-gacha.firebasestorage.app",
+  messagingSenderId: "503772812091",
+  appId: "1:503772812091:web:5971a4318db5ab20c5dd1e",
+  measurementId: "G-GZRHQXXMCG"
+};
+; // Contoh: { apiKey: "...", databaseURL: "https://xxx.firebaseio.com", projectId: "..." }
+    const SHARED_ROOM_ID = "gacha_etrama_special_price_global_v1";
+
+    // Endpoint publik bawaan (bisa diubah oleh Admin lewat URL Sinkronisasi Publik)
+    const DEFAULT_PUBLIC_SYNC_URL = "";
+
+    const STORAGE_KEYS = {
+      CONFIG: "gacha_etrama_special_price_config_v4",
+      HISTORY: "gacha_etrama_special_price_history_v4",
+      PASSWORD: "gacha_etrama_special_price_admin_pass_v4",
+      PLAYER_NAME: "gacha_etrama_special_price_player_name_v4",
+      SYNC_ENDPOINT: "gacha_etrama_special_price_sync_endpoint_v4"
+    };
+
+    const THEMES = {
+      kawaii_idol: {
+        id: "kawaii_idol",
+        name: "Kawaii Pastel Idol",
+        badge: "🎀 KAWAII-IDOL",
+        jpSub: "キュート・アイドルガチャ • 特別価格",
+        pageBg: "linear-gradient(135deg, #fff0f6 0%, #fce7f3 42%, #f3e8ff 100%)",
+        headerBg: "rgba(255, 255, 255, 0.88)",
+        cardBg: "linear-gradient(160deg, #ffffff 0%, #fff5f9 55%, #fdf2ff 100%)",
+        cardBorder: "#f472b6",
+        outerFrameBorder: "#fbcfe8",
+        textPrimary: "#4a154b",
+        textSecondary: "#831843",
+        priceColor: "#db2777",
+        panelBg: "rgba(255, 255, 255, 0.84)",
+        panelBorder: "#f9a8d4",
+        buttonBg: "linear-gradient(90deg, #ec4899 0%, #f43f5e 50%, #a855f7 100%)",
+        buttonText: "#ffffff",
+        highlightRing: "#f43f5e",
+        petalColor: "#f9a8d4",
+        flashColor: "rgba(244, 114, 182, 0.65)"
+      },
+      cyber_tokyo: {
+        id: "cyber_tokyo",
+        name: "Cyberpunk Neo-Tokyo",
+        badge: "⚡ NEO-TOKYO",
+        jpSub: "ネオ東京・サイバーガチャ • 特別価格",
+        pageBg: "linear-gradient(135deg, #090d1e 0%, #141b3d 55%, #24103a 100%)",
+        headerBg: "rgba(15, 23, 42, 0.88)",
+        cardBg: "linear-gradient(160deg, #111827 0%, #1e1b4b 100%)",
+        cardBorder: "#22d3ee",
+        outerFrameBorder: "#818cf8",
+        textPrimary: "#f8fafc",
+        textSecondary: "#bae6fd",
+        priceColor: "#67e8f9",
+        panelBg: "rgba(15, 23, 42, 0.82)",
+        panelBorder: "#38bdf8",
+        buttonBg: "linear-gradient(90deg, #06b6d4 0%, #6366f1 55%, #ec4899 100%)",
+        buttonText: "#ffffff",
+        highlightRing: "#22d3ee",
+        petalColor: "#67e8f9",
+        flashColor: "rgba(34, 211, 238, 0.65)"
+      },
+      sakura_shrine: {
+        id: "sakura_shrine",
+        name: "Sakura Shrine",
+        badge: "🌸 SAKURA-SHRINE",
+        jpSub: "桜神社・縁起ガチャ • 特別価格",
+        pageBg: "linear-gradient(135deg, #2a0d1c 0%, #4a152b 52%, #2b1329 100%)",
+        headerBg: "rgba(42, 13, 28, 0.9)",
+        cardBg: "linear-gradient(160deg, #3b1024 0%, #561834 100%)",
+        cardBorder: "#fda4af",
+        outerFrameBorder: "#fecdd3",
+        textPrimary: "#fff1f2",
+        textSecondary: "#fecdd3",
+        priceColor: "#fda4af",
+        panelBg: "rgba(59, 16, 36, 0.85)",
+        panelBorder: "#fb7185",
+        buttonBg: "linear-gradient(90deg, #fb7185 0%, #f43f5e 55%, #fbbf24 100%)",
+        buttonText: "#2a0d1c",
+        highlightRing: "#fbbf24",
+        petalColor: "#fda4af",
+        flashColor: "rgba(251, 113, 133, 0.65)"
+      },
+      isekai_guild: {
+        id: "isekai_guild",
+        name: "Isekai Fantasy Guild",
+        badge: "⚔️ ISEKAI-GUILD",
+        jpSub: "異世界ギルド・秘宝ガチャ • 特別価格",
+        pageBg: "linear-gradient(135deg, #121826 0%, #1e293b 55%, #2b2112 100%)",
+        headerBg: "rgba(18, 24, 38, 0.9)",
+        cardBg: "linear-gradient(160deg, #1e293b 0%, #292524 100%)",
+        cardBorder: "#fbbf24",
+        outerFrameBorder: "#fcd34d",
+        textPrimary: "#fefce8",
+        textSecondary: "#fde68a",
+        priceColor: "#fcd34d",
+        panelBg: "rgba(30, 41, 59, 0.85)",
+        panelBorder: "#f59e0b",
+        buttonBg: "linear-gradient(90deg, #f59e0b 0%, #eab308 55%, #10b981 100%)",
+        buttonText: "#121826",
+        highlightRing: "#fbbf24",
+        petalColor: "#fde047",
+        flashColor: "rgba(251, 191, 36, 0.65)"
+      },
+      mecha_unit: {
+        id: "mecha_unit",
+        name: "Mecha Unit-01",
+        badge: "🤖 MECHA-01",
+        jpSub: "機甲零壱号・特務ガチャ • 特別価格",
+        pageBg: "linear-gradient(135deg, #140b24 0%, #271247 55%, #13221a 100%)",
+        headerBg: "rgba(20, 11, 36, 0.9)",
+        cardBg: "linear-gradient(160deg, #231040 0%, #192920 100%)",
+        cardBorder: "#a3e635",
+        outerFrameBorder: "#c084fc",
+        textPrimary: "#f5f3ff",
+        textSecondary: "#d8b4fe",
+        priceColor: "#bef264",
+        panelBg: "rgba(35, 16, 64, 0.85)",
+        panelBorder: "#a855f7",
+        buttonBg: "linear-gradient(90deg, #9333ea 0%, #c084fc 50%, #84cc16 100%)",
+        buttonText: "#ffffff",
+        highlightRing: "#a3e635",
+        petalColor: "#c084fc",
+        flashColor: "rgba(163, 230, 53, 0.6)"
+      }
+    };
+
+    const DEFAULT_BOXES = [
+      { id: 1, tierLabel: "Tier 1", stars: "★★★★★★", price: 1900, weight: 30, rewards: ["SSR Anime Figure Mini", "Special Holo Card", "Mystery Voucher"] },
+      { id: 2, tierLabel: "Tier 2", stars: "★★★★★", price: 1800, weight: 20, rewards: ["SR Acrylic Standee", "Anime Keychain", "Bonus Sticker Pack"] },
+      { id: 3, tierLabel: "Tier 3", stars: "★★★★", price: 1700, weight: 15, rewards: ["R Enamel Pin", "Character Photocard", "Mini Badge"] },
+      { id: 4, tierLabel: "Tier 4", stars: "★★★", price: 1600, weight: 10, rewards: ["Cute Memo Pad", "Anime Bookmark", "Chibi Sticker"] },
+      { id: 5, tierLabel: "Tier 5", stars: "★★", price: 1500, weight: 5, rewards: ["Mini Art Card", "Pastel Sticker", "Lucky Token"] },
+      { id: 6, tierLabel: "Tier 6", stars: "★", price: 1400, weight: 1, rewards: ["Starter Sticker", "Mini Seal", "Special Price Gift"] }
+    ];
+
+    const DEFAULT_CONFIG = {
+      siteTitle: "gacha etrama special price",
+      subLabel: "special gacha",
+      themeId: "kawaii_idol",
+      boxes: DEFAULT_BOXES
+    };
+
+    function formatRupiah(amount) {
+      const num = Number(amount);
+      if (!Number.isFinite(num)) return "Rp 0";
+      return "Rp " + Math.round(num).toLocaleString("id-ID");
+    }
+
+    function safeReadStorage(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (!raw) return fallback;
+        return JSON.parse(raw);
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function safeWriteStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {}
+    }
+
+    function playSpinTick(isFinal = false) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isFinal ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(isFinal ? 880 : 520, ctx.currentTime);
+        if (isFinal) {
+          osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.16);
+        }
+        gain.gain.setValueAtTime(0.05, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isFinal ? 0.22 : 0.06));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + (isFinal ? 0.23 : 0.07));
+      } catch (_) {}
+    }
+
+    function AnimeBoxIllustration({ themeId, index, isActive }) {
+      const accents = [
+        { primary: "#ec4899", secondary: "#fde047", gem: "#38bdf8" },
+        { primary: "#f43f5e", secondary: "#fbcfe8", gem: "#c084fc" },
+        { primary: "#a855f7", secondary: "#f0abfc", gem: "#67e8f9" },
+        { primary: "#fb7185", secondary: "#fef08a", gem: "#f472b6" },
+        { primary: "#8b5cf6", secondary: "#ddd6fe", gem: "#4ade80" },
+        { primary: "#ec4899", secondary: "#fed7aa", gem: "#fbbf24" }
+      ];
+      const pal = accents[index % accents.length];
+
+      return (
+        <div className={`relative mx-auto flex h-24 w-24 items-center justify-center transition-transform duration-200 ${isActive ? "scale-110" : ""}`}>
+          <svg viewBox="0 0 120 120" className="h-full w-full drop-shadow-md">
+            {themeId === "kawaii_idol" && (
+              <>
+                <polygon points="28,44 20,20 44,36" fill={pal.primary} />
+                <polygon points="92,44 100,20 76,36" fill={pal.primary} />
+                <polygon points="31,42 25,26 41,37" fill="#fbcfe8" />
+                <polygon points="89,42 95,26 79,37" fill="#fbcfe8" />
+              </>
+            )}
+            <rect x="20" y="42" width="80" height="58" rx="16" fill={pal.primary} stroke="#ffffff" strokeWidth="3.5" />
+            <rect x="15" y="34" width="90" height="22" rx="10" fill={pal.secondary} stroke="#ffffff" strokeWidth="3" />
+            <rect x="53" y="34" width="14" height="66" fill="#ffffff" opacity="0.88" />
+            <path
+              d="M60 66 C56 60, 46 61, 46 69 C46 76, 60 84, 60 84 C60 84, 74 76, 74 69 C74 61, 64 60, 60 66 Z"
+              fill={pal.gem}
+              stroke="#ffffff"
+              strokeWidth="2.5"
+            />
+            <circle cx="28" cy="24" r="3" fill={pal.secondary} />
+            <circle cx="94" cy="28" r="2.5" fill={pal.gem} />
+          </svg>
+        </div>
+      );
+    }
+
+    class GachaErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, errorMessage: "" };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, errorMessage: error?.message || "Terjadi kendala tak terduga." };
+      }
+      componentDidCatch(error, info) {
+        console.error("GachaErrorBoundary caught:", error, info);
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div className="flex min-h-screen items-center justify-center bg-pink-50 p-6 text-slate-900">
+              <div className="max-w-md rounded-3xl border-2 border-pink-300 bg-white p-6 text-center shadow-xl">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-pink-100 text-2xl">
+                  🎀
+                </div>
+                <h2 className="text-xl font-black text-pink-700">gacha etrama special price</h2>
+                <p className="mt-2 text-sm text-slate-600">{this.state.errorMessage}</p>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="mt-4 rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-pink-700"
+                >
+                  Muat Ulang Halaman
+                </button>
+              </div>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
+    function App() {
+      const [config, setConfig] = useState(() => {
+        const saved = safeReadStorage(STORAGE_KEYS.CONFIG, DEFAULT_CONFIG);
+        const validBoxes = Array.isArray(saved?.boxes) && saved.boxes.length === 6
+          ? saved.boxes.map((b, idx) => ({
+              id: b?.id || idx + 1,
+              tierLabel: b?.tierLabel || `Tier ${idx + 1}`,
+              stars: b?.stars || "★★★",
+              price: Number.isFinite(Number(b?.price)) ? Number(b.price) : DEFAULT_BOXES[idx].price,
+              weight: Number.isFinite(Number(b?.weight)) && Number(b.weight) >= 0 ? Number(b.weight) : DEFAULT_BOXES[idx].weight,
+              rewards: Array.isArray(b?.rewards) && b.rewards.length > 0 ? b.rewards : DEFAULT_BOXES[idx].rewards
+            }))
+          : DEFAULT_BOXES;
+
+        return {
+          siteTitle: typeof saved?.siteTitle === "string" && saved.siteTitle.trim() ? saved.siteTitle : DEFAULT_CONFIG.siteTitle,
+          subLabel: typeof saved?.subLabel === "string" && saved.subLabel.trim() ? saved.subLabel : DEFAULT_CONFIG.subLabel,
+          themeId: THEMES[saved?.themeId] ? saved.themeId : DEFAULT_CONFIG.themeId,
+          boxes: validBoxes
+        };
+      });
+
+      const [history, setHistory] = useState(() => {
+        const saved = safeReadStorage(STORAGE_KEYS.HISTORY, []);
+        return Array.isArray(saved) ? saved : [];
+      });
+
+      const [adminPassword, setAdminPassword] = useState(() => {
+        const saved = safeReadStorage(STORAGE_KEYS.PASSWORD, "admin123");
+        return typeof saved === "string" && saved.trim() ? saved : "admin123";
+      });
+
+      const [playerName, setPlayerName] = useState(() => {
+        const saved = safeReadStorage(STORAGE_KEYS.PLAYER_NAME, "");
+        return typeof saved === "string" ? saved : "";
+      });
+
+      const [syncEndpoint, setSyncEndpoint] = useState(() => {
+        const saved = safeReadStorage(STORAGE_KEYS.SYNC_ENDPOINT, "");
+        return typeof saved === "string" && saved.trim() ? saved.trim() : DEFAULT_PUBLIC_SYNC_URL;
+      });
+
+      const [syncStatus, setSyncStatus] = useState("Mode HP Lokal");
+      const [activeTab, setActiveTab] = useState("gacha");
+      const [isSpinning, setIsSpinning] = useState(false);
+      const [highlightedIndex, setHighlightedIndex] = useState(null);
+      const [selectedBoxId, setSelectedBoxId] = useState(null);
+      const [resultModal, setResultModal] = useState(null);
+      const [flashActive, setFlashActive] = useState(false);
+      const [toastMsg, setToastMsg] = useState("");
+
+      const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+      const [showPasswordModal, setShowPasswordModal] = useState(false);
+      const [passwordInput, setPasswordInput] = useState("");
+      const [passwordError, setPasswordError] = useState("");
+      const [showAdminDrawer, setShowAdminDrawer] = useState(false);
+      const [draftConfig, setDraftConfig] = useState(null);
+      const [draftSyncEndpoint, setDraftSyncEndpoint] = useState("");
+      const [newAdminPass, setNewAdminPass] = useState("");
+
+      const [historySearch, setHistorySearch] = useState("");
+
+      const spinTimerRef = useRef(null);
+      const finishTimerRef = useRef(null);
+      const toastTimerRef = useRef(null);
+      const dbRef = useRef(null);
+      const configRef = useRef(config);
+      const historyRef = useRef(history);
+
+      useEffect(() => {
+        configRef.current = config;
+      }, [config]);
+
+      useEffect(() => {
+        historyRef.current = history;
+      }, [history]);
+
+      const showToast = (msg) => {
+        setToastMsg(msg);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToastMsg(""), 2800);
+      };
+
+      const mergeHistoryUnique = (existingList, incomingList) => {
+        const map = new Map();
+        const addItem = (item) => {
+          if (!item || typeof item !== "object") return;
+          const key = item.id || `${item.player}-${item.timestamp}-${item.price}-${item.reward}`;
+          if (!map.has(key)) {
+            map.set(key, { ...item, id: key, createdAt: Number(item.createdAt) || Date.now() });
+          }
+        };
+        (Array.isArray(existingList) ? existingList : []).forEach(addItem);
+        (Array.isArray(incomingList) ? incomingList : []).forEach(addItem);
+        return Array.from(map.values()).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+      };
+
+      const pushSharedState = async (nextConfig, nextHistory, overrideEndpoint = null) => {
+        safeWriteStorage(STORAGE_KEYS.CONFIG, nextConfig);
+        safeWriteStorage(STORAGE_KEYS.HISTORY, nextHistory);
+
+        if (dbRef.current) {
+          try {
+            await dbRef.current.set({
+              config: nextConfig,
+              history: nextHistory,
+              updatedAt: Date.now()
+            });
+          } catch (_) {}
+        }
+
+        const endpoint = ((overrideEndpoint !== null ? overrideEndpoint : syncEndpoint) || "").trim();
+        if (endpoint && /^https?:\/\//i.test(endpoint)) {
+          try {
+            const getRes = await fetch(endpoint, { cache: "no-store" });
+            let mergedToPush = nextHistory;
+            if (getRes.ok) {
+              const remoteData = await getRes.json();
+              if (remoteData && Array.isArray(remoteData.history)) {
+                mergedToPush = mergeHistoryUnique(nextHistory, remoteData.history);
+                setHistory(mergedToPush);
+                safeWriteStorage(STORAGE_KEYS.HISTORY, mergedToPush);
+              }
+            }
+            await fetch(endpoint, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                config: nextConfig,
+                history: mergedToPush,
+                updatedAt: Date.now()
+              })
+            });
+          } catch (_) {}
+        }
+      };
+
+      // Sinkronisasi real-time Firebase RTDB jika dikonfigurasi
+      useEffect(() => {
+        if (!FIREBASE_DB_CONFIG || !FIREBASE_DB_CONFIG.databaseURL || !window.firebase) {
+          return;
+        }
+        try {
+          if (!window.firebase.apps.length) {
+            window.firebase.initializeApp(FIREBASE_DB_CONFIG);
+          }
+          const roomRef = window.firebase.database().ref(`rooms/${SHARED_ROOM_ID}`);
+          dbRef.current = roomRef;
+          setSyncStatus("Semua HP Live Sync");
+
+          const onValue = (snap) => {
+            const val = snap.val();
+            if (!val) return;
+            if (Array.isArray(val.history)) {
+              setHistory((prev) => {
+                const merged = mergeHistoryUnique(prev, val.history);
+                safeWriteStorage(STORAGE_KEYS.HISTORY, merged);
+                return merged;
+              });
+            }
+            if (val.config && Array.isArray(val.config.boxes) && val.config.boxes.length === 6) {
+              setConfig((prev) => {
+                const next = { ...prev, ...val.config };
+                safeWriteStorage(STORAGE_KEYS.CONFIG, next);
+                return next;
+              });
+            }
+          };
+
+          roomRef.on("value", onValue);
+          return () => {
+            roomRef.off("value", onValue);
+          };
+        } catch (_) {
+          setSyncStatus("Mode HP Lokal");
+        }
+      }, []);
+
+      // Sinkronisasi lintas HP via JSON REST endpoint (polling otomatis tiap 3 detik + saat tab aktif)
+      useEffect(() => {
+        const endpoint = (syncEndpoint || "").trim();
+        if (!endpoint || !/^https?:\/\//i.test(endpoint)) {
+          setSyncStatus(FIREBASE_DB_CONFIG?.databaseURL ? "Semua HP Live Sync" : "Mode HP Lokal");
+          return;
+        }
+
+        let cancelled = false;
+        setSyncStatus("Semua HP Tersambung");
+
+        const pullRemote = async () => {
+          try {
+            const res = await fetch(endpoint, { cache: "no-store" });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (cancelled || !data) return;
+
+            if (Array.isArray(data.history)) {
+              setHistory((prev) => {
+                const merged = mergeHistoryUnique(prev, data.history);
+                safeWriteStorage(STORAGE_KEYS.HISTORY, merged);
+                return merged;
+              });
+            }
+            if (data.config && Array.isArray(data.config.boxes) && data.config.boxes.length === 6) {
+              setConfig((prev) => {
+                const next = { ...prev, ...data.config };
+                safeWriteStorage(STORAGE_KEYS.CONFIG, next);
+                return next;
+              });
+            }
+          } catch (_) {}
+        };
+
+        const onFocusOrVisible = () => {
+          if (document.visibilityState === "visible") {
+            pullRemote();
+          }
+        };
+
+        pullRemote();
+        const intervalId = setInterval(pullRemote, 3000);
+        window.addEventListener("focus", onFocusOrVisible);
+        document.addEventListener("visibilitychange", onFocusOrVisible);
+
+        return () => {
+          cancelled = true;
+          clearInterval(intervalId);
+          window.removeEventListener("focus", onFocusOrVisible);
+          document.removeEventListener("visibilitychange", onFocusOrVisible);
+        };
+      }, [syncEndpoint]);
+
+      useEffect(() => {
+        safeWriteStorage(STORAGE_KEYS.CONFIG, config);
+      }, [config]);
+
+      useEffect(() => {
+        safeWriteStorage(STORAGE_KEYS.HISTORY, history);
+      }, [history]);
+
+      useEffect(() => {
+        safeWriteStorage(STORAGE_KEYS.PASSWORD, adminPassword);
+      }, [adminPassword]);
+
+      useEffect(() => {
+        safeWriteStorage(STORAGE_KEYS.PLAYER_NAME, playerName);
+      }, [playerName]);
+
+      useEffect(() => {
+        safeWriteStorage(STORAGE_KEYS.SYNC_ENDPOINT, syncEndpoint);
+      }, [syncEndpoint]);
+
+      useEffect(() => {
+        return () => {
+          if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+          if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        };
+      }, []);
+
+      const activeTheme = THEMES[config.themeId] || THEMES.kawaii_idol;
+
+      const petals = useMemo(() => {
+        return Array.from({ length: 14 }, (_, i) => ({
+          id: i,
+          left: `${(i * 7.3) % 98}%`,
+          delay: `${(i * 0.65) % 6}s`,
+          duration: `${7 + (i % 5) * 1.6}s`,
+          size: 12 + (i % 3) * 5
+        }));
+      }, []);
+
+      const pickWeightedBoxIndex = (boxesList) => {
+        if (!Array.isArray(boxesList) || boxesList.length === 0) return 0;
+        const weights = boxesList.map((b) => Math.max(0, Number(b?.weight) || 0));
+        const total = weights.reduce((acc, w) => acc + w, 0);
+        if (total <= 0) {
+          return Math.floor(Math.random() * boxesList.length);
+        }
+        let r = Math.random() * total;
+        for (let i = 0; i < weights.length; i++) {
+          r -= weights[i];
+          if (r <= 0) return i;
+        }
+        return boxesList.length - 1;
+      };
+
+      const handleStartSpin = (preferredBoxId = null) => {
+        if (isSpinning) return;
+        const trimmedName = (playerName || "").trim();
+        if (!trimmedName) {
+          showToast("Masukkan nama terlebih dahulu sebelum spin!");
+          return;
+        }
+
+        const boxesList = Array.isArray(config.boxes) && config.boxes.length === 6 ? config.boxes : DEFAULT_BOXES;
+        const targetIndex = preferredBoxId
+          ? Math.max(0, boxesList.findIndex((b) => b.id === preferredBoxId))
+          : pickWeightedBoxIndex(boxesList);
+
+        setIsSpinning(true);
+        setResultModal(null);
+        setSelectedBoxId(boxesList[targetIndex]?.id ?? null);
+
+        let step = 0;
+        const totalSteps = 18 + targetIndex;
+
+        const tickStep = () => {
+          const currentIdx = step % boxesList.length;
+          setHighlightedIndex(currentIdx);
+          playSpinTick(false);
+          step += 1;
+
+          if (step <= totalSteps) {
+            const progress = step / totalSteps;
+            const delay = Math.round(55 + progress * progress * 195);
+            spinTimerRef.current = setTimeout(tickStep, delay);
+          } else {
+            setHighlightedIndex(targetIndex);
+            playSpinTick(true);
+            setFlashActive(true);
+
+            finishTimerRef.current = setTimeout(() => {
+              const wonBox = boxesList[targetIndex] || DEFAULT_BOXES[0];
+              const rewardsPool = Array.isArray(wonBox.rewards) && wonBox.rewards.length > 0
+                ? wonBox.rewards
+                : ["Special Price Reward"];
+              const wonReward = rewardsPool[Math.floor(Math.random() * rewardsPool.length)];
+              const nowTs = Date.now();
+
+              const entry = {
+                id: `${nowTs}-${Math.random().toString(36).slice(2, 7)}`,
+                createdAt: nowTs,
+                player: trimmedName,
+                boxId: wonBox.id,
+                tierLabel: wonBox.tierLabel,
+                stars: wonBox.stars,
+                price: Number(wonBox.price) || 1400,
+                reward: wonReward,
+                timestamp: new Date(nowTs).toLocaleString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit"
+                })
+              };
+
+              const nextHistory = mergeHistoryUnique(historyRef.current, [entry]);
+              setHistory(nextHistory);
+              pushSharedState(configRef.current, nextHistory);
+              setResultModal(entry);
+              setIsSpinning(false);
+              setTimeout(() => setFlashActive(false), 680);
+            }, 260);
+          }
+        };
+
+        tickStep();
+      };
+
+      const handleOpenAdminClick = () => {
+        if (isAdminUnlocked) {
+          setDraftConfig(JSON.parse(JSON.stringify(config)));
+          setDraftSyncEndpoint(syncEndpoint);
+          setNewAdminPass("");
+          setShowAdminDrawer(true);
+        } else {
+          setPasswordInput("");
+          setPasswordError("");
+          setShowPasswordModal(true);
+        }
+      };
+
+      const handleVerifyPassword = (e) => {
+        e.preventDefault();
+        if (passwordInput === adminPassword) {
+          setIsAdminUnlocked(true);
+          setShowPasswordModal(false);
+          setDraftConfig(JSON.parse(JSON.stringify(config)));
+          setDraftSyncEndpoint(syncEndpoint);
+          setNewAdminPass("");
+          setShowAdminDrawer(true);
+          showToast("Akses Admin terbuka!");
+        } else {
+          setPasswordError("Password admin salah!");
+        }
+      };
+
+      const handleSaveAdminConfig = (e) => {
+        e.preventDefault();
+        if (!draftConfig) return;
+        const cleanedBoxes = draftConfig.boxes.map((b, idx) => ({
+          ...b,
+          price: Math.max(0, Number(b.price) || DEFAULT_BOXES[idx].price),
+          weight: Math.max(0, Number(b.weight) ?? DEFAULT_BOXES[idx].weight),
+          rewards: String(b.rewardsText ?? (Array.isArray(b.rewards) ? b.rewards.join(", ") : ""))
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        }));
+
+        const nextConfig = {
+          siteTitle: (draftConfig.siteTitle || "").trim() || DEFAULT_CONFIG.siteTitle,
+          subLabel: (draftConfig.subLabel || "").trim() || DEFAULT_CONFIG.subLabel,
+          themeId: THEMES[draftConfig.themeId] ? draftConfig.themeId : DEFAULT_CONFIG.themeId,
+          boxes: cleanedBoxes.map(({ rewardsText, ...rest }) => rest)
+        };
+
+        const cleanedEndpoint = (draftSyncEndpoint || "").trim();
+        setConfig(nextConfig);
+        setSyncEndpoint(cleanedEndpoint);
+        pushSharedState(nextConfig, historyRef.current, cleanedEndpoint);
+        if (newAdminPass.trim()) {
+          setAdminPassword(newAdminPass.trim());
+        }
+        setShowAdminDrawer(false);
+        showToast("Pengaturan berhasil disimpan!");
+      };
+
+      const handleClearHistory = () => {
+        setHistory([]);
+        pushSharedState(configRef.current, []);
+        showToast("Riwayat spin dibersihkan.");
+      };
+
+      const filteredHistory = useMemo(() => {
+        const list = Array.isArray(history) ? history : [];
+        const q = historySearch.trim().toLowerCase();
+        if (!q) return list;
+        return list.filter(
+          (item) =>
+            String(item.player || "").toLowerCase().includes(q) ||
+            String(item.reward || "").toLowerCase().includes(q) ||
+            String(item.tierLabel || "").toLowerCase().includes(q) ||
+            String(item.price || "").includes(q)
+        );
+      }, [history, historySearch]);
+
+      const boxesToRender = Array.isArray(config.boxes) && config.boxes.length === 6 ? config.boxes : DEFAULT_BOXES;
+
+      return (
+        <div
+          className="relative min-h-screen overflow-x-hidden transition-all duration-500"
+          style={{ background: activeTheme.pageBg, color: activeTheme.textPrimary }}
+        >
+          {petals.map((p) => (
+            <div
+              key={p.id}
+              className="sakura-petal"
+              style={{
+                left: p.left,
+                animationDelay: p.delay,
+                animationDuration: p.duration,
+                width: `${p.size}px`,
+                height: `${p.size}px`
+              }}
+            >
+              <svg viewBox="0 0 24 24" className="h-full w-full">
+                <path
+                  d="M12 2 C15 7, 21 9, 21 14 C21 18, 17 21, 12 22 C7 21, 3 18, 3 14 C3 9, 9 7, 12 2 Z"
+                  fill={activeTheme.petalColor}
+                  opacity="0.72"
+                />
+              </svg>
+            </div>
+          ))}
+
+          {flashActive && (
+            <div
+              className="flash-anim pointer-events-none fixed inset-0 z-50"
+              style={{ background: activeTheme.flashColor }}
+            />
+          )}
+
+          {toastMsg && (
+            <div className="fixed bottom-5 right-5 z-50 rounded-2xl border border-white/40 bg-slate-900/95 px-4 py-3 text-sm font-bold text-white shadow-2xl">
+              {toastMsg}
+            </div>
+          )}
+
+          <header
+            className="sticky top-0 z-30 border-b backdrop-blur-md"
+            style={{
+              background: activeTheme.headerBg,
+              borderColor: activeTheme.panelBorder
+            }}
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-2xl text-lg font-black shadow-md"
+                  style={{ background: activeTheme.buttonBg, color: activeTheme.buttonText }}
+                >
+                  ✦
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-lg font-black tracking-tight sm:text-xl">
+                      {config.siteTitle}
+                    </span>
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase"
+                      style={{
+                        background: activeTheme.panelBg,
+                        border: `1px solid ${activeTheme.cardBorder}`,
+                        color: activeTheme.priceColor
+                      }}
+                    >
+                      {config.subLabel}
+                    </span>
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[10px] font-bold opacity-85"
+                      style={{
+                        background: activeTheme.cardBg,
+                        border: `1px solid ${activeTheme.outerFrameBorder}`
+                      }}
+                    >
+                      {syncStatus}
+                    </span>
+                  </div>
+                  <p className="text-xs opacity-80">{activeTheme.jpSub}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("gacha")}
+                  className="rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm"
+                  style={{
+                    background: activeTab === "gacha" ? activeTheme.buttonBg : activeTheme.panelBg,
+                    color: activeTab === "gacha" ? activeTheme.buttonText : activeTheme.textPrimary,
+                    border: `1px solid ${activeTheme.cardBorder}`
+                  }}
+                >
+                  Gacha (6)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("history")}
+                  className="rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-sm"
+                  style={{
+                    background: activeTab === "history" ? activeTheme.buttonBg : activeTheme.panelBg,
+                    color: activeTab === "history" ? activeTheme.buttonText : activeTheme.textPrimary,
+                    border: `1px solid ${activeTheme.cardBorder}`
+                  }}
+                >
+                  History ({history.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenAdminClick}
+                  className="rounded-xl px-3.5 py-2 text-xs font-extrabold shadow-sm transition hover:opacity-95 sm:text-sm"
+                  style={{
+                    background: isAdminUnlocked ? "#10b981" : activeTheme.panelBg,
+                    color: isAdminUnlocked ? "#ffffff" : activeTheme.textPrimary,
+                    border: `1.5px solid ${isAdminUnlocked ? "#34d399" : activeTheme.cardBorder}`
+                  }}
+                >
+                  {isAdminUnlocked ? "🔓 Admin Edit" : "🔒 Admin"}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="relative z-10 mx-auto max-w-6xl px-4 py-6">
+            {activeTab === "gacha" ? (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-8">
+                  <div
+                    className="rounded-3xl p-4 shadow-xl backdrop-blur-md sm:p-6"
+                    style={{
+                      background: activeTheme.panelBg,
+                      border: `2px solid ${activeTheme.panelBorder}`
+                    }}
+                  >
+                    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <span
+                          className="inline-block rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider"
+                          style={{
+                            background: activeTheme.cardBg,
+                            border: `1px solid ${activeTheme.cardBorder}`,
+                            color: activeTheme.priceColor
+                          }}
+                        >
+                          {activeTheme.badge} • {config.subLabel}
+                        </span>
+                        <h1 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">
+                          {config.siteTitle}
+                        </h1>
+                      </div>
+                      <div className="text-xs font-semibold opacity-80">
+                        Unlimited Spin • Akses Publik
+                      </div>
+                    </div>
+
+                    <div className="mb-6 flex flex-col gap-3 sm:flex-row">
+                      <input
+                        type="text"
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleStartSpin();
+                        }}
+                        placeholder="Masukkan nama kamu..."
+                        maxLength={32}
+                        className="flex-1 rounded-2xl px-4 py-3 text-sm font-bold outline-none transition focus:ring-2"
+                        style={{
+                          background: activeTheme.cardBg,
+                          color: activeTheme.textPrimary,
+                          border: `1.5px solid ${activeTheme.cardBorder}`
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isSpinning}
+                        onClick={() => handleStartSpin()}
+                        className="relative overflow-hidden rounded-2xl px-7 py-3 text-sm font-black uppercase tracking-wider shadow-lg transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                        style={{
+                          background: activeTheme.buttonBg,
+                          color: activeTheme.buttonText
+                        }}
+                      >
+                        {isSpinning ? "MEMUTAR..." : "SPIN SEKARANG"}
+                      </button>
+                    </div>
+
+                    <div className="relative grid grid-cols-2 gap-4 sm:grid-cols-3">
+                      {isSpinning && (
+                        <div className="speed-lines-bg pointer-events-none absolute inset-0 z-10 rounded-2xl opacity-60" />
+                      )}
+
+                      {boxesToRender.map((box, idx) => {
+                        const isHighlighted = highlightedIndex === idx;
+                        const isChosen = selectedBoxId === box.id && !isSpinning && resultModal?.boxId === box.id;
+                        const isFoil = idx < 2;
+
+                        return (
+                          <button
+                            key={box.id || idx}
+                            type="button"
+                            disabled={isSpinning}
+                            onClick={() => handleStartSpin(box.id)}
+                            className={`group relative rounded-2xl p-1.5 text-center transition-all duration-150 ${
+                              isFoil ? "foil-shine" : ""
+                            } ${isHighlighted ? "-translate-y-1.5 scale-[1.03]" : "hover:-translate-y-1"}`}
+                            style={{
+                              background: activeTheme.cardBg,
+                              border: `2px solid ${activeTheme.outerFrameBorder}`,
+                              boxShadow: isHighlighted
+                                ? `0 0 0 4px ${activeTheme.highlightRing}, 0 16px 28px rgba(0,0,0,0.22)`
+                                : isChosen
+                                ? `0 0 0 3px ${activeTheme.cardBorder}, 0 12px 22px rgba(0,0,0,0.16)`
+                                : "0 8px 18px rgba(0,0,0,0.1)"
+                            }}
+                          >
+                            <div
+                              className="flex h-full flex-col items-center justify-center rounded-xl px-3 py-5"
+                              style={{
+                                border: `1.5px dashed ${activeTheme.cardBorder}`
+                              }}
+                            >
+                              <AnimeBoxIllustration
+                                themeId={config.themeId}
+                                index={idx}
+                                isActive={isHighlighted}
+                              />
+                              <div
+                                className="mt-3 text-lg font-black tracking-tight sm:text-2xl"
+                                style={{ color: activeTheme.priceColor }}
+                              >
+                                {formatRupiah(box.price)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4">
+                  <div
+                    className="rounded-3xl p-4 shadow-xl backdrop-blur-md sm:p-5"
+                    style={{
+                      background: activeTheme.panelBg,
+                      border: `2px solid ${activeTheme.panelBorder}`
+                    }}
+                  >
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="text-base font-black">Riwayat Spin Terbaru</h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("history")}
+                        className="text-xs font-extrabold underline opacity-85 hover:opacity-100"
+                        style={{ color: activeTheme.priceColor }}
+                      >
+                        Lihat Semua
+                      </button>
+                    </div>
+
+                    {history.length === 0 ? (
+                      <div
+                        className="rounded-2xl p-6 text-center text-xs opacity-75"
+                        style={{
+                          background: activeTheme.cardBg,
+                          border: `1px dashed ${activeTheme.cardBorder}`
+                        }}
+                      >
+                        Belum ada riwayat spin. Masukkan nama lalu tekan SPIN SEKARANG.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {history.slice(0, 8).map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-2xl p-3 text-xs shadow-sm"
+                            style={{
+                              background: activeTheme.cardBg,
+                              border: `1px solid ${activeTheme.cardBorder}`
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-black">{item.player}</span>
+                              <span
+                                className="shrink-0 font-extrabold"
+                                style={{ color: activeTheme.priceColor }}
+                              >
+                                {formatRupiah(item.price)}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex items-center justify-between gap-2 opacity-85">
+                              <span className="truncate font-semibold">{item.reward}</span>
+                              <span className="shrink-0 text-[10px] opacity-75">{item.timestamp}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="rounded-3xl p-5 shadow-xl backdrop-blur-md sm:p-6"
+                style={{
+                  background: activeTheme.panelBg,
+                  border: `2px solid ${activeTheme.panelBorder}`
+                }}
+              >
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h1 className="text-xl font-black sm:text-2xl">Jejak Riwayat Spin</h1>
+                    <p className="text-xs opacity-80">
+                      Total {history.length} kali spin tercatat untuk semua pengunjung
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      placeholder="Cari nama, hadiah, harga..."
+                      className="rounded-xl px-3.5 py-2 text-xs font-semibold outline-none"
+                      style={{
+                        background: activeTheme.cardBg,
+                        color: activeTheme.textPrimary,
+                        border: `1px solid ${activeTheme.cardBorder}`
+                      }}
+                    />
+                    {isAdminUnlocked && history.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearHistory}
+                        className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-700"
+                      >
+                        Hapus Riwayat
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {filteredHistory.length === 0 ? (
+                  <div
+                    className="rounded-2xl p-8 text-center text-sm opacity-75"
+                    style={{
+                      background: activeTheme.cardBg,
+                      border: `1px dashed ${activeTheme.cardBorder}`
+                    }}
+                  >
+                    Tidak ada catatan riwayat yang cocok.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl" style={{ border: `1px solid ${activeTheme.cardBorder}` }}>
+                    <table className="w-full text-left text-xs sm:text-sm">
+                      <thead style={{ background: activeTheme.cardBg }}>
+                        <tr>
+                          <th className="px-4 py-3 font-black">Waktu</th>
+                          <th className="px-4 py-3 font-black">Nama</th>
+                          <th className="px-4 py-3 font-black">Tier</th>
+                          <th className="px-4 py-3 font-black">Harga</th>
+                          <th className="px-4 py-3 font-black">Hadiah</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredHistory.map((item) => (
+                          <tr
+                            key={item.id}
+                            className="border-t"
+                            style={{ borderColor: activeTheme.panelBorder }}
+                          >
+                            <td className="whitespace-nowrap px-4 py-3 text-xs opacity-80">{item.timestamp}</td>
+                            <td className="px-4 py-3 font-extrabold">{item.player}</td>
+                            <td className="px-4 py-3">{item.tierLabel} ({item.stars})</td>
+                            <td className="whitespace-nowrap px-4 py-3 font-black" style={{ color: activeTheme.priceColor }}>
+                              {formatRupiah(item.price)}
+                            </td>
+                            <td className="px-4 py-3 font-semibold">{item.reward}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
+
+          {resultModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+              <div
+                className="w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl"
+                style={{
+                  background: activeTheme.cardBg,
+                  color: activeTheme.textPrimary,
+                  border: `2.5px solid ${activeTheme.cardBorder}`
+                }}
+              >
+                <div
+                  className="mx-auto mb-2 inline-block rounded-full px-3 py-1 text-xs font-black"
+                  style={{ background: activeTheme.buttonBg, color: activeTheme.buttonText }}
+                >
+                  {resultModal.tierLabel} • {resultModal.stars}
+                </div>
+                <h3 className="text-xl font-black">{config.siteTitle}</h3>
+                <p className="mt-1 text-xs opacity-80">
+                  Pemain: <strong className="font-extrabold">{resultModal.player}</strong>
+                </p>
+
+                <div
+                  className="my-4 rounded-2xl p-4"
+                  style={{
+                    background: activeTheme.panelBg,
+                    border: `1.5px solid ${activeTheme.panelBorder}`
+                  }}
+                >
+                  <div className="text-2xl font-black" style={{ color: activeTheme.priceColor }}>
+                    {formatRupiah(resultModal.price)}
+                  </div>
+                  <div className="mt-1.5 text-sm font-extrabold">{resultModal.reward}</div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResultModal(null)}
+                    className="flex-1 rounded-xl border py-2.5 text-xs font-extrabold"
+                    style={{ borderColor: activeTheme.cardBorder }}
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResultModal(null);
+                      handleStartSpin();
+                    }}
+                    className="flex-1 rounded-xl py-2.5 text-xs font-black"
+                    style={{ background: activeTheme.buttonBg, color: activeTheme.buttonText }}
+                  >
+                    Spin Lagi
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showPasswordModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+              <form
+                onSubmit={handleVerifyPassword}
+                className="w-full max-w-sm rounded-3xl bg-white p-6 text-slate-900 shadow-2xl"
+              >
+                <h3 className="text-lg font-black text-slate-900">Akses Admin</h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Masukkan password admin untuk mengedit tema, harga, dan hadiah.
+                </p>
+
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    setPasswordError("");
+                  }}
+                  placeholder="Password admin..."
+                  autoFocus
+                  className="mt-4 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-pink-500"
+                />
+                {passwordError && (
+                  <p className="mt-1.5 text-xs font-bold text-rose-600">{passwordError}</p>
+                )}
+
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordModal(false)}
+                    className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-pink-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-pink-700"
+                  >
+                    Masuk
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {showAdminDrawer && draftConfig && (
+            <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
+              <form
+                onSubmit={handleSaveAdminConfig}
+                className="flex h-full w-full max-w-lg flex-col bg-white text-slate-900 shadow-2xl"
+              >
+                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                  <div>
+                    <h3 className="text-lg font-black">Panel Pengaturan Admin</h3>
+                    <p className="text-xs text-slate-500">Perubahan diterapkan untuk seluruh pengunjung</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminDrawer(false)}
+                    className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                <div className="flex-1 space-y-5 overflow-y-auto p-5">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-700">Judul Utama</label>
+                      <input
+                        type="text"
+                        value={draftConfig.siteTitle}
+                        onChange={(e) => setDraftConfig({ ...draftConfig, siteTitle: e.target.value })}
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-700">Label Subjudul</label>
+                      <input
+                        type="text"
+                        value={draftConfig.subLabel}
+                        onChange={(e) => setDraftConfig({ ...draftConfig, subLabel: e.target.value })}
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700">Tema Anime</label>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {Object.values(THEMES).map((t) => {
+                        const selected = draftConfig.themeId === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setDraftConfig({ ...draftConfig, themeId: t.id })}
+                            className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs font-extrabold transition ${
+                              selected ? "border-pink-600 bg-pink-50 text-pink-900" : "border-slate-200 bg-white text-slate-700"
+                            }`}
+                          >
+                            <span>{t.name}</span>
+                            <span>{selected ? "✓" : ""}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700">
+                      Pengaturan 6 Kotak Gacha & Bobot Peluang
+                    </label>
+                    <div className="mt-2 space-y-3">
+                      {draftConfig.boxes.map((box, idx) => (
+                        <div key={box.id || idx} className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="mb-2 flex items-center justify-between text-xs font-black text-slate-700">
+                            <span>{box.tierLabel} ({box.stars})</span>
+                            <span>Kotak #{idx + 1}</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <span className="text-[11px] font-bold text-slate-500">Harga (Rp)</span>
+                              <input
+                                type="number"
+                                value={box.price}
+                                onChange={(e) => {
+                                  const next = [...draftConfig.boxes];
+                                  next[idx] = { ...next[idx], price: e.target.value };
+                                  setDraftConfig({ ...draftConfig, boxes: next });
+                                }}
+                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[11px] font-bold text-slate-500">Bobot Peluang (%)</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={box.weight}
+                                onChange={(e) => {
+                                  const next = [...draftConfig.boxes];
+                                  next[idx] = { ...next[idx], weight: e.target.value };
+                                  setDraftConfig({ ...draftConfig, boxes: next });
+                                }}
+                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"
+                              />
+                            </div>
+                          </div>
+                          <div className="mt-2">
+                            <span className="text-[11px] font-bold text-slate-500">Daftar Hadiah (pisah koma)</span>
+                            <input
+                              type="text"
+                              value={box.rewardsText ?? (Array.isArray(box.rewards) ? box.rewards.join(", ") : "")}
+                              onChange={(e) => {
+                                const next = [...draftConfig.boxes];
+                                next[idx] = { ...next[idx], rewardsText: e.target.value };
+                                setDraftConfig({ ...draftConfig, boxes: next });
+                              }}
+                              className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700">
+                      URL Sinkronisasi Lintas HP (JSON REST)
+                    </label>
+                    <input
+                      type="text"
+                      value={draftSyncEndpoint}
+                      onChange={(e) => setDraftSyncEndpoint(e.target.value)}
+                      placeholder="https://proyek-anda.firebaseio.com/gacha_etrama.json"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700">Ganti Password Admin (Opsional)</label>
+                    <input
+                      type="text"
+                      value={newAdminPass}
+                      onChange={(e) => setNewAdminPass(e.target.value)}
+                      placeholder="Kosongkan jika tidak ingin mengganti"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminDrawer(false)}
+                    className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-pink-600 px-5 py-2 text-xs font-extrabold text-white hover:bg-pink-700"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(
+      <GachaErrorBoundary>
+        <App />
+      </GachaErrorBoundary>
+    );
+  </script>
+</body>
+</html>
